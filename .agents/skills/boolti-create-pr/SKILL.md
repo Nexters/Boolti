@@ -52,7 +52,7 @@ git diff origin/develop...HEAD -U0 -- '*.kt' '*.kts' \
 ```
 
 둘 중 하나라도 매치되면:
-1. `Skill` 도구로 `boolti-mixpanel-validator` 호출, 해당 변경 파일을 검토.
+1. `boolti-mixpanel-validator` 스킬을 읽고 해당 변경 파일을 검토.
 2. 지적 사항이 있으면 수정 → 재커밋 후 PR 단계로 복귀.
 3. 지적 사항이 없거나 이미 해소됐으면 "검증 완료" 메모와 함께 다음 단계로.
 
@@ -142,7 +142,7 @@ git diff origin/develop...HEAD --name-only                        # 변경 파�
 
 ### Step 5. 바디 생성
 
-1. `Read` 도구로 `.github/pull_request_template.md`를 **매번** 읽는다. 기억하고 있는 옛 구조로 쓰지 않는다.
+1. `.github/pull_request_template.md`를 **매번** 읽는다. 기억하고 있는 옛 구조로 쓰지 않는다.
 2. 템플릿의 섹션 헤더와 순서를 그대로 쓴다.
 3. 섹션마다 달린 `<!-- -->` 주석이 그 섹션의 작성 지침이다. 분량·생략 조건도 주석을 따른다.
 4. 다 채운 뒤 **주석은 모두 지운다.** 주석이 "삭제"라고 한 빈 섹션·빈 줄·빈 표도 지운다.

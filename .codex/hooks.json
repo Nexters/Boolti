@@ -1,0 +1,18 @@
+{
+  "description": "불티 프로젝트의 커밋 전 검증 훅",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'dir=\"$PWD\"; while [ \"$dir\" != \"/\" ]; do hook=\"$dir/.claude/hooks/check-apptracker-before-commit.sh\"; if [ -f \"$hook\" ]; then exec bash \"$hook\"; fi; dir=\"${dir%/*}\"; [ -n \"$dir\" ] || dir=\"/\"; done; echo \"AppTracker 검사 스크립트를 찾지 못했습니다.\" >&2; exit 2'",
+            "timeout": 30,
+            "statusMessage": "AppTracker 변경 확인 중"
+          }
+        ]
+      }
+    ]
+  }
+}

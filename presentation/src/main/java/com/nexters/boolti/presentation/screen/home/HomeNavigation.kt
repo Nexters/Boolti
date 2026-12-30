@@ -2,6 +2,7 @@ package com.nexters.boolti.presentation.screen.home
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.nexters.boolti.common.tracker.field.Home
@@ -12,7 +13,7 @@ import com.nexters.boolti.presentation.screen.MainDestination
 import com.nexters.boolti.presentation.screen.navigation.MainRoute
 import com.nexters.boolti.presentation.screen.navigation.SearchRoute
 import com.nexters.boolti.presentation.screen.navigation.ShowRoute
-import com.nexters.boolti.presentation.screen.navigation.TicketRoute
+import com.nexters.boolti.presentation.screen.navigation.TicketDetailRoute
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -39,7 +40,7 @@ fun NavGraphBuilder.homeScreen(
             modifier = modifier,
             navigateToShowDetail = {
                 navController.navigate(
-                    ShowRoute.ShowRoot(
+                    ShowRoute.Detail(
                         showId = it,
                         source = Screen.Home.value,
                     )
@@ -49,7 +50,11 @@ fun NavGraphBuilder.homeScreen(
             navigateToSearchDetail = { keyword, searchSource ->
                 navController.navigate(SearchRoute.SearchDetail(keyword = keyword, searchSource = searchSource))
             },
-            navigateToTicketDetail = { navController.navigate(TicketRoute.TicketRoot(ticketId = it)) },
+            navigateToTicketDetail = { reservationId ->
+                if (backStackEntry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                    navController.navigate(TicketDetailRoute(ticketId = reservationId))
+                }
+            },
             navigateToQrScan = { navController.navigate(MainRoute.HostedShows) },
             navigateToAccountSetting = { navController.navigate(MainRoute.AccountSetting) },
             navigateToReservations = { navController.navigate(MainRoute.Reservations) },

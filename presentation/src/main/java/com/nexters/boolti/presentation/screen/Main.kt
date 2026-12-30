@@ -24,13 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.util.Consumer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.navigation
-import androidx.navigation.navDeepLink
 import com.nexters.boolti.domain.model.User
 import com.nexters.boolti.presentation.component.FloatingDebugLog
 import com.nexters.boolti.presentation.component.ToastSnackbarHost
@@ -44,8 +40,6 @@ import com.nexters.boolti.presentation.screen.link.linkListScreen
 import com.nexters.boolti.presentation.screen.login.loginScreen
 import com.nexters.boolti.presentation.screen.navigation.MainRoute
 import com.nexters.boolti.presentation.screen.navigation.ProfileRoute
-import com.nexters.boolti.presentation.screen.navigation.ShowRoute
-import com.nexters.boolti.presentation.screen.navigation.TicketRoute
 import com.nexters.boolti.presentation.screen.payment.paymentCompleteScreen
 import com.nexters.boolti.presentation.screen.perforemdshows.performedShowsScreen
 import com.nexters.boolti.presentation.screen.prequestionedit.preQuestionEditScreen
@@ -57,7 +51,6 @@ import com.nexters.boolti.presentation.screen.profileedit.profile.profileEditScr
 import com.nexters.boolti.presentation.screen.profileedit.sns.profileSnsEditScreen
 import com.nexters.boolti.presentation.screen.profileedit.usercode.profileUserCodeEditScreen
 import com.nexters.boolti.presentation.screen.qr.hostedShowScreen
-import com.nexters.boolti.presentation.screen.qr.qrFullScreen
 import com.nexters.boolti.presentation.screen.refund.refundScreen
 import com.nexters.boolti.presentation.screen.report.reportScreen
 import com.nexters.boolti.presentation.screen.reservationdetail.reservationDetailScreen
@@ -65,7 +58,6 @@ import com.nexters.boolti.presentation.screen.reservations.reservationsScreen
 import com.nexters.boolti.presentation.screen.search.detail.searchDetailNavigation
 import com.nexters.boolti.presentation.screen.search.recent.recentSearchScreen
 import com.nexters.boolti.presentation.screen.showdetail.showDetailScreen
-import com.nexters.boolti.presentation.screen.showdetail.showImagesScreen
 import com.nexters.boolti.presentation.screen.showregistration.addShowRegistration
 import com.nexters.boolti.presentation.screen.signout.signoutScreen
 import com.nexters.boolti.presentation.screen.ticket.detail.ticketDetailScreen
@@ -182,45 +174,15 @@ fun MainNavigation(
         preQuestionEditScreen()
         refundScreen()
 
-        navigation<ShowRoute.ShowRoot>(
-            startDestination = ShowRoute.Detail,
-            deepLinks = listOf(
-                navDeepLink {
-                    uriPattern = "https://preview.boolti.in/show/{showId}"
-                    action = Intent.ACTION_VIEW
-                },
-            ),
-        ) {
-            showDetailScreen(
-                getSharedViewModel = { entry -> entry.sharedViewModel() }
-            )
-            showImagesScreen(
-                getSharedViewModel = { entry -> entry.sharedViewModel() }
-            )
-            reportScreen()
-        }
+        showDetailScreen()
+        reportScreen()
 
         recentSearchScreen()
         searchDetailNavigation()
 
         ticketingScreen()
 
-        navigation<TicketRoute.TicketRoot>(
-            startDestination = TicketRoute.TicketDetail,
-            deepLinks = listOf(
-                navDeepLink {
-                    uriPattern = "https://app.boolti.in/tickets/{ticketId}"
-                    action = Intent.ACTION_VIEW
-                }
-            ),
-        ) {
-            ticketDetailScreen(
-                getSharedViewModel = { entry -> entry.sharedViewModel() },
-            )
-            qrFullScreen(
-                getSharedViewModel = { entry -> entry.sharedViewModel() },
-            )
-        }
+        ticketDetailScreen()
 
         giftScreen()
         giftPreQuestionScreen()
@@ -257,15 +219,4 @@ fun MainNavigation(
 
         addShowRegistration()
     }
-}
-
-@Composable
-inline fun <reified T : ViewModel> NavBackStackEntry.sharedViewModel(
-    navController: NavController = LocalNavController.current,
-): T {
-    val navGraphRoute = destination.parent?.route ?: return hiltViewModel()
-    val parentEntry = remember(this) {
-        navController.getBackStackEntry(navGraphRoute)
-    }
-    return hiltViewModel(parentEntry)
 }

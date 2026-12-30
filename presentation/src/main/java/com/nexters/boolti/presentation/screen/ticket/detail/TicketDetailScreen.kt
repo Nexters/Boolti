@@ -1,5 +1,6 @@
 package com.nexters.boolti.presentation.screen.ticket.detail
 
+import android.content.Intent
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -48,7 +49,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -76,9 +76,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
 import coil.compose.AsyncImage
 import com.nexters.boolti.common.tracker.field.Screen
 import com.nexters.boolti.common.tracker.field.Ticket
@@ -89,6 +89,7 @@ import com.nexters.boolti.presentation.R
 import com.nexters.boolti.presentation.component.BTDialog
 import com.nexters.boolti.presentation.component.BtBackAppBar
 import com.nexters.boolti.presentation.component.DottedDivider
+import com.nexters.boolti.presentation.component.FullScreenPagerDialog
 import com.nexters.boolti.presentation.component.InstagramIndicator
 import com.nexters.boolti.presentation.component.MainButton
 import com.nexters.boolti.presentation.component.MainButtonDefaults
@@ -100,8 +101,9 @@ import com.nexters.boolti.presentation.screen.LocalNavController
 import com.nexters.boolti.presentation.screen.LocalSnackbarController
 import com.nexters.boolti.presentation.screen.navigation.MainRoute
 import com.nexters.boolti.presentation.screen.navigation.ShowRoute
-import com.nexters.boolti.presentation.screen.navigation.TicketRoute
+import com.nexters.boolti.presentation.screen.navigation.TicketDetailRoute
 import com.nexters.boolti.presentation.screen.qr.QrCoverView
+import com.nexters.boolti.presentation.screen.qr.QrFullScreen
 import com.nexters.boolti.presentation.theme.BooltiTheme
 import com.nexters.boolti.presentation.theme.Grey10
 import com.nexters.boolti.presentation.theme.Grey15
@@ -115,25 +117,30 @@ import com.nexters.boolti.presentation.theme.marginHorizontal
 import com.nexters.boolti.presentation.util.TicketShape
 import com.nexters.boolti.presentation.util.UrlParser
 import com.nexters.boolti.presentation.util.asyncImageBlurModel
+import com.nexters.boolti.presentation.util.logScreenView
 import com.nexters.boolti.presentation.util.rememberQrBitmapPainter
 import kotlinx.collections.immutable.ImmutableList
 
 fun NavGraphBuilder.ticketDetailScreen(
-    getSharedViewModel: @Composable (NavBackStackEntry) -> TicketDetailViewModel,
     modifier: Modifier = Modifier,
 ) {
-    composable<TicketRoute.TicketDetail> { entry ->
+    composable<TicketDetailRoute>(
+        deepLinks = listOf(
+            navDeepLink {
+                uriPattern = "https://app.boolti.in/tickets/{ticketId}"
+                action = Intent.ACTION_VIEW
+            },
+        ),
+    ) { entry ->
         val navController = LocalNavController.current
         TicketDetailScreen(
             modifier = modifier,
             onBackClicked = navController::popBackStack,
-            // 뒤로 가는 중에 누르면 티켓 그래프 밖에서 Qr로 이동해 ticketId 없이 ViewModel이 생긴다
-            onClickQr = dropUnlessResumed { navController.navigate(TicketRoute.Qr) },
-            navigateToShowDetail = { navController.navigate(ShowRoute.ShowRoot(showId = it, source = Screen.Ticket.value)) },
+            onQrClosed = { entry.logScreenView() },
+            navigateToShowDetail = { navController.navigate(ShowRoute.Detail(showId = it, source = Screen.Ticket.value)) },
             navigateToPreQuestionEdit = { reservationId ->
                 navController.navigate(MainRoute.PreQuestionEdit(reservationId = reservationId))
             },
-            viewModel = getSharedViewModel(entry),
         )
     }
 }
@@ -144,29 +151,17 @@ private fun TicketDetailScreen(
     modifier: Modifier = Modifier,
     viewModel: TicketDetailViewModel = hiltViewModel(),
     onBackClicked: () -> Unit,
-    onClickQr: () -> Unit,
+    onQrClosed: () -> Unit,
     navigateToShowDetail: (showId: String) -> Unit,
     navigateToPreQuestionEdit: (reservationId: String) -> Unit = {},
 ) {
-    val scrollState = rememberScrollState()
     var showEnterCodeDialog by remember { mutableStateOf(false) }
     var showTicketNotFoundDialog by remember { mutableStateOf(false) }
     var showRefundGiftTicket by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostController = LocalSnackbarController.current
-    val clipboardManager = LocalClipboardManager.current
-    val context = LocalContext.current
-
-    var ticketSectionHeightUntilTicketInfo by remember { mutableFloatStateOf(0f) }
-
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val managerCodeState by viewModel.managerCodeState.collectAsStateWithLifecycle()
-    val ticketGroup = uiState.ticketGroup
-    val pagerState = rememberPagerState { ticketGroup.tickets.size }
-    val currentTicket = remember(ticketGroup, pagerState.currentPage) {
-        ticketGroup.tickets.getOrElse(pagerState.currentPage) { TicketGroup.Ticket() }
-    }
-
     var isRefreshing by remember { mutableStateOf(false) }
 
     val entranceSuccessMsg = stringResource(R.string.message_ticket_validated)
@@ -195,11 +190,6 @@ private fun TicketDetailScreen(
         }
     }
 
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }
-            .collect(viewModel::syncCurrentPage)
-    }
-
     OnResume { viewModel.refreshPreQuestionAnswers() }
 
     Scaffold(
@@ -207,7 +197,7 @@ private fun TicketDetailScreen(
         topBar = {
             BtBackAppBar(
                 title = stringResource(R.string.ticket_detail_title),
-                onClickBack = onBackClicked,
+                onClickBack = dropUnlessResumed { onBackClicked() },
             )
         },
     ) { innerPadding ->
@@ -223,169 +213,15 @@ private fun TicketDetailScreen(
                 }
             },
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = 29.dp)
-                    .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val ticketShape = TicketShape(
-                    circleRadius = 10.dp.toPx(),
-                    cornerRadius = 8.dp.toPx(),
-                    bottomAreaHeight = ticketSectionHeightUntilTicketInfo,
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(top = 16.dp)
-                        .clip(ticketShape)
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    White.copy(.5f),
-                                    White.copy(.2f)
-                                )
-                            ),
-                            shape = ticketShape,
-                        ),
-                ) {
-                    // 배경 블러된 이미지
-                    Box(contentAlignment = Alignment.BottomCenter) {
-                        AsyncImage(
-                            model = asyncImageBlurModel(context, ticketGroup.poster),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(317 / 570f)
-                                .alpha(.8f),
-                            contentScale = ContentScale.Crop,
-                            contentDescription = null,
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(317 / 125f)
-                                .background(
-                                    brush = Brush.verticalGradient(
-                                        listOf(
-                                            Black.copy(alpha = 0f),
-                                            Black
-                                        )
-                                    ),
-                                )
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .background(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xCCC5CACD),
-                                        Grey95.copy(alpha = .8f)
-                                    ),
-                                ),
-                                shape = ticketShape,
-                            )
-                    ) {
-                        Title(showName = ticketGroup.showName)
-
-                        QrCodes(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 20.dp)
-                                .padding(horizontal = marginHorizontal),
-                            ticketGroup = ticketGroup,
-                            pagerState = pagerState,
-                            onClickQr = onClickQr,
-                        )
-
-                        DottedDivider(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 28.dp)
-                                .padding(horizontal = marginHorizontal),
-                            color = White.copy(alpha = 0.3f),
-                            thickness = 2.dp
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .onGloballyPositioned { coordinates ->
-                                    ticketSectionHeightUntilTicketInfo =
-                                        coordinates.size.height.toFloat()
-                                }
-                        ) {
-                            Notice(notice = ticketGroup.ticketNotice)
-
-                            val copySuccessMessage =
-                                stringResource(id = R.string.ticketing_address_copied_message)
-                            Inquiry(
-                                hostName = ticketGroup.hostName,
-                                hostPhoneNumber = ticketGroup.hostPhoneNumber,
-                                onClickCopyPlace = {
-                                    clipboardManager.setText(AnnotatedString(ticketGroup.streetAddress))
-                                    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                                        snackbarHostController.showMessage(copySuccessMessage)
-                                    }
-                                },
-                                onClickNavigateToShowDetail = {
-                                    navigateToShowDetail(ticketGroup.showId)
-                                }
-                            )
-                        }
-                    }
-                    // 티켓 좌상단 꼭지점 그라데이션
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .size(105.dp)
-                            .alpha(.45f)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(White, White.copy(alpha = 0f)),
-                                    end = Offset(50f, 50f),
-                                )
-                            ),
-                    )
-                }
-
-                PreQuestionSection(
-                    answers = uiState.preQuestionAnswers,
-                    canEdit = uiState.canEditPreQuestion,
-                    onNavigateToEdit = {
-                        navigateToPreQuestionEdit(ticketGroup.reservationId)
-                    },
-                )
-
-                RefundPolicySection(uiState.refundPolicy)
-
-                if (
-                    currentTicket.ticketState == TicketState.Ready &&
-                    uiState.isShowDate
-                ) {
-                    Text(
-                        modifier = Modifier
-                            .clickable { showEnterCodeDialog = true },
-                        text = stringResource(R.string.input_enter_code_button),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Grey50,
-                        textDecoration = TextDecoration.Underline,
-                    )
-                }
-
-                if (uiState.isRefundableGift) {
-                    Text(
-                        modifier = Modifier
-                            .clickable { showRefundGiftTicket = true },
-                        text = stringResource(R.string.cancel_registered_gift_button),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Grey50,
-                        textDecoration = TextDecoration.Underline,
-                    )
-                }
-
-                Spacer(Modifier.size(32.dp))
-            }
+            TicketDetailContent(
+                uiState = uiState,
+                onQrOpened = { logScreenView("Qr") },
+                onQrClosed = onQrClosed,
+                onEnterCode = { showEnterCodeDialog = true },
+                onRefundGift = { showRefundGiftTicket = true },
+                navigateToShowDetail = navigateToShowDetail,
+                navigateToPreQuestionEdit = navigateToPreQuestionEdit,
+            )
         }
     }
 
@@ -439,6 +275,238 @@ private fun TicketDetailScreen(
 }
 
 @Composable
+internal fun TicketDetailContent(
+    uiState: TicketDetailUiState,
+    onQrOpened: () -> Unit,
+    onQrClosed: () -> Unit,
+    onEnterCode: () -> Unit,
+    onRefundGift: () -> Unit,
+    navigateToShowDetail: (String) -> Unit,
+    navigateToPreQuestionEdit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ticketGroup = uiState.ticketGroup
+    var qrPage by rememberSaveable { mutableStateOf<Int?>(null) }
+    qrPage?.let { initialPage ->
+        val closeQr = {
+            if (qrPage != null) {
+                qrPage = null
+                onQrClosed()
+            }
+        }
+        FullScreenPagerDialog(
+            initialPage = initialPage,
+            pageCount = ticketGroup.tickets.size,
+            onClose = closeQr,
+        ) { qrPager ->
+            LaunchedEffect(Unit) { onQrOpened() }
+            QrFullScreen(
+                ticketName = ticketGroup.ticketName,
+                tickets = ticketGroup.tickets,
+                pagerState = qrPager,
+                onClose = closeQr,
+            )
+        }
+    }
+
+    TicketDetailBody(
+        modifier = modifier,
+        uiState = uiState,
+        onClickQr = { page -> if (qrPage == null) qrPage = page },
+        onEnterCode = onEnterCode,
+        onRefundGift = onRefundGift,
+        navigateToShowDetail = navigateToShowDetail,
+        navigateToPreQuestionEdit = navigateToPreQuestionEdit,
+    )
+}
+
+@Composable
+private fun TicketDetailBody(
+    uiState: TicketDetailUiState,
+    onClickQr: (Int) -> Unit,
+    onEnterCode: () -> Unit,
+    onRefundGift: () -> Unit,
+    navigateToShowDetail: (String) -> Unit,
+    navigateToPreQuestionEdit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scrollState = rememberScrollState()
+    val snackbarHostController = LocalSnackbarController.current
+    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
+    var ticketSectionHeightUntilTicketInfo by remember { mutableFloatStateOf(0f) }
+    val ticketGroup = uiState.ticketGroup
+    val pagerState = rememberPagerState { ticketGroup.tickets.size }
+    val currentTicket = ticketGroup.tickets.getOrNull(pagerState.currentPage)
+
+    Column(
+        modifier = modifier
+            .padding(horizontal = 29.dp)
+            .verticalScroll(scrollState),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val ticketShape = TicketShape(
+            circleRadius = 10.dp.toPx(),
+            cornerRadius = 8.dp.toPx(),
+            bottomAreaHeight = ticketSectionHeightUntilTicketInfo,
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 16.dp)
+                .clip(ticketShape)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            White.copy(.5f),
+                            White.copy(.2f)
+                        )
+                    ),
+                    shape = ticketShape,
+                ),
+        ) {
+            // 배경 블러된 이미지
+            Box(contentAlignment = Alignment.BottomCenter) {
+                AsyncImage(
+                    model = asyncImageBlurModel(context, ticketGroup.poster),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(317 / 570f)
+                        .alpha(.8f),
+                    contentScale = ContentScale.Crop,
+                    contentDescription = null,
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(317 / 125f)
+                        .background(
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Black.copy(alpha = 0f),
+                                    Black
+                                )
+                            ),
+                        )
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .background(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xCCC5CACD),
+                                Grey95.copy(alpha = .8f)
+                            ),
+                        ),
+                        shape = ticketShape,
+                    )
+            ) {
+                Title(showName = ticketGroup.showName)
+
+                if (ticketGroup.tickets.isNotEmpty()) {
+                    QrCodes(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 20.dp)
+                            .padding(horizontal = marginHorizontal),
+                        ticketGroup = ticketGroup,
+                        pagerState = pagerState,
+                        onClickQr = onClickQr,
+                    )
+                }
+
+                DottedDivider(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 28.dp)
+                        .padding(horizontal = marginHorizontal),
+                    color = White.copy(alpha = 0.3f),
+                    thickness = 2.dp
+                )
+
+                Column(
+                    modifier = Modifier
+                        .onGloballyPositioned { coordinates ->
+                            ticketSectionHeightUntilTicketInfo =
+                                coordinates.size.height.toFloat()
+                        }
+                ) {
+                    Notice(notice = ticketGroup.ticketNotice)
+
+                    val copySuccessMessage =
+                        stringResource(id = R.string.ticketing_address_copied_message)
+                    Inquiry(
+                        hostName = ticketGroup.hostName,
+                        hostPhoneNumber = ticketGroup.hostPhoneNumber,
+                        onClickCopyPlace = {
+                            clipboardManager.setText(AnnotatedString(ticketGroup.streetAddress))
+                            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+                                snackbarHostController.showMessage(copySuccessMessage)
+                            }
+                        },
+                        onClickNavigateToShowDetail = {
+                            navigateToShowDetail(ticketGroup.showId)
+                        }
+                    )
+                }
+            }
+            // 티켓 좌상단 꼭지점 그라데이션
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .size(105.dp)
+                    .alpha(.45f)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(White, White.copy(alpha = 0f)),
+                            end = Offset(50f, 50f),
+                        )
+                    ),
+            )
+        }
+
+        PreQuestionSection(
+            answers = uiState.preQuestionAnswers,
+            canEdit = uiState.canEditPreQuestion,
+            onNavigateToEdit = {
+                navigateToPreQuestionEdit(ticketGroup.reservationId)
+            },
+        )
+
+        RefundPolicySection(uiState.refundPolicy)
+
+        if (
+            currentTicket?.ticketState == TicketState.Ready &&
+            uiState.isShowDate
+        ) {
+            Text(
+                modifier = Modifier
+                    .clickable(onClick = onEnterCode),
+                text = stringResource(R.string.input_enter_code_button),
+                style = MaterialTheme.typography.bodySmall,
+                color = Grey50,
+                textDecoration = TextDecoration.Underline,
+            )
+        }
+
+        if (uiState.isRefundableGift) {
+            Text(
+                modifier = Modifier
+                    .clickable(onClick = onRefundGift),
+                text = stringResource(R.string.cancel_registered_gift_button),
+                style = MaterialTheme.typography.bodySmall,
+                color = Grey50,
+                textDecoration = TextDecoration.Underline,
+            )
+        }
+
+        Spacer(Modifier.size(32.dp))
+    }
+}
+
+@Composable
 private fun Title(showName: String = "") {
     Row(
         modifier = Modifier
@@ -469,7 +537,7 @@ private fun QrCodes(
     modifier: Modifier = Modifier,
     ticketGroup: TicketGroup,
     pagerState: PagerState,
-    onClickQr: () -> Unit,
+    onClickQr: (Int) -> Unit,
 ) {
     Column(
         modifier = modifier,
@@ -487,7 +555,7 @@ private fun QrCodes(
         ) { i ->
             val ticket = ticketGroup.tickets[i]
             QrCode(
-                modifier = Modifier.clickable(onClick = onClickQr),
+                modifier = Modifier.clickable(onClick = dropUnlessResumed { onClickQr(i) }),
                 ticketName = ticketGroup.ticketName,
                 qrCode = ticket.entryCode,
                 csTicketId = ticket.csTicketId,
@@ -773,14 +841,18 @@ private fun SectionTitle(title: String) {
 
 @Preview
 @Composable
-fun TicketDetailPreview() {
+private fun TicketDetailPreview() {
     BooltiTheme {
         Surface {
-            TicketDetailScreen(
-                modifier = Modifier,
-                onBackClicked = {},
-                onClickQr = {},
-                navigateToShowDetail = {})
+            TicketDetailContent(
+                uiState = TicketDetailUiState(),
+                onQrOpened = {},
+                onQrClosed = {},
+                onEnterCode = {},
+                onRefundGift = {},
+                navigateToShowDetail = {},
+                navigateToPreQuestionEdit = {},
+            )
         }
     }
 }

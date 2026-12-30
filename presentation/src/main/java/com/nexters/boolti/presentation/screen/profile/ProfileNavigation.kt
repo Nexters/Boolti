@@ -33,7 +33,7 @@ fun NavGraphBuilder.profileScreen(
                 navController.navigate(MainRoute.PerformedShows(userCode))
             },
             navigateToProfileEdit = { navController.navigate(ProfileRoute.ProfileEdit) },
-            navigateToShow = { showId -> navController.navigate(ShowRoute.ShowRoot(showId = showId, source = Screen.Profile.value)) },
+            navigateToShow = { showId -> navController.navigate(ShowRoute.Detail(showId = showId, source = Screen.Profile.value)) },
         )
     }
 }

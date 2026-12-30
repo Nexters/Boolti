@@ -37,7 +37,7 @@ class TicketDetailViewModel @Inject constructor(
     private val getRefundPolicyUseCase: GetRefundPolicyUseCase,
 ) : BaseViewModel() {
     // 실제로는 reservationId가 들어온다. api 변경에 따른 수정
-    private val ticketId: String = requireNotNull(savedStateHandle["ticketId"]) {
+    private val reservationId: String = requireNotNull(savedStateHandle["ticketId"]) {
         "TicketDetailViewModel 에 ticketId 가 전달되지 않았습니다."
     }
 
@@ -56,7 +56,7 @@ class TicketDetailViewModel @Inject constructor(
 
     private fun load(): Job {
         return viewModelScope.launch(recordExceptionHandler) {
-            repository.getTicket(ticketId)
+            repository.getTicket(reservationId)
                 .catch { e ->
                     when (e) {
                         TicketException.TicketNotFound -> event(TicketDetailEvent.NotFound)
@@ -89,7 +89,7 @@ class TicketDetailViewModel @Inject constructor(
     }
 
     private fun fetchPreQuestionAnswers() {
-        reservationRepository.getPreQuestionAnswers(ticketId)
+        reservationRepository.getPreQuestionAnswers(reservationId)
             .onEach { answers ->
                 _uiState.update { it.copy(preQuestionAnswers = answers.toImmutableList()) }
             }
@@ -136,10 +136,6 @@ class TicketDetailViewModel @Inject constructor(
 
     fun setManagerCode(code: String) {
         _managerCodeState.update { it.copy(code = code, error = null) }
-    }
-
-    fun syncCurrentPage(page: Int) {
-        _uiState.update { it.copy(currentPage = page) }
     }
 
     private fun event(event: TicketDetailEvent) {

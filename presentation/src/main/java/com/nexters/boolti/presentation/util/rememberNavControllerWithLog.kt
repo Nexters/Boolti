@@ -22,26 +22,27 @@ fun rememberNavControllerWithLog(
 
     LaunchedEffect(navController) {
         navController.currentBackStackEntryFlow
-            .collect {
-                val screenName = it.screenName()
-                val args = it.argumentsText()
-
-                if (BuildConfig.DEBUG) {
-                    DebugManager.currentScreen = listOfNotNull(screenName, args).joinToString(" / ")
-                }
-
-                Timber.tag("MANGBAAM-(rememberNavControllerWithLog)")
-                    .d("screenName: $screenName, arguments: $args")
-
-                Firebase.analytics.logEvent(
-                    FirebaseAnalytics.Event.SCREEN_VIEW,
-                ) {
-                    param(FirebaseAnalytics.Param.SCREEN_NAME, screenName)
-                    args?.let { param("arguments", args) }
-                }
-            }
+            .collect { it.logScreenView() }
     }
     return navController
+}
+
+internal fun NavBackStackEntry.logScreenView() {
+    logScreenView(screenName(), argumentsText())
+}
+
+internal fun logScreenView(screenName: String, args: String? = null) {
+    if (BuildConfig.DEBUG) {
+        DebugManager.currentScreen = listOfNotNull(screenName, args).joinToString(" / ")
+    }
+
+    Timber.tag("MANGBAAM-(rememberNavControllerWithLog)")
+        .d("screenName: $screenName, arguments: $args")
+
+    Firebase.analytics.logEvent(FirebaseAnalytics.Event.SCREEN_VIEW) {
+        param(FirebaseAnalytics.Param.SCREEN_NAME, screenName)
+        args?.let { param("arguments", it) }
+    }
 }
 
 // ex1) report/{showId}

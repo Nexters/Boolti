@@ -73,7 +73,7 @@ fun ShowRegistrationScreen(
         // 등록을 마친 공연의 상세로 이동한다. 등록 화면은 닫는다
         handle { s: NavigateToShowDetail ->
             currentOnClickBack()
-            navController.navigate(ShowRoute.ShowRoot(showId = s.showId.toString(), source = Screen.WebBridge.value))
+            navController.navigate(ShowRoute.Detail(showId = s.showId.toString(), source = Screen.WebBridge.value))
         }
     }
 

@@ -4,21 +4,10 @@ import kotlinx.serialization.Serializable
 
 sealed interface ShowRoute {
     @Serializable
-    data class ShowRoot(
+    data class Detail(
         val showId: String,
         val source: String = "",
     ) : ShowRoute
-
-    @Serializable
-    data object Detail : ShowRoute
-
-    @Serializable
-    data class Images(
-        val index: Int,
-    ) : ShowRoute
-
-    @Serializable
-    data object Content : ShowRoute
 
     @Serializable
     data class Report(

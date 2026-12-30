@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.text.TextUtils
 import android.view.ViewGroup
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
@@ -75,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexters.boolti.common.tracker.AppTracker
 import com.nexters.boolti.common.tracker.event.click
@@ -97,6 +98,7 @@ import com.nexters.boolti.presentation.component.BtAppBarDefaults
 import com.nexters.boolti.presentation.component.BtBottomSheet
 import com.nexters.boolti.presentation.component.BtCircularProgressIndicator
 import com.nexters.boolti.presentation.component.BtWebView
+import com.nexters.boolti.presentation.component.FullScreenPagerDialog
 import com.nexters.boolti.presentation.component.InquiryBottomSheet
 import com.nexters.boolti.presentation.component.UserThumbnail
 import com.nexters.boolti.presentation.extension.asString
@@ -122,6 +124,7 @@ import com.nexters.boolti.presentation.theme.point2
 import com.nexters.boolti.presentation.theme.point3
 import com.nexters.boolti.presentation.util.bridge.NavigateToPlaceDetail
 import com.nexters.boolti.presentation.util.bridge.rememberWebBridge
+import com.nexters.boolti.presentation.util.logScreenView
 import com.nexters.boolti.presentation.util.rememberCountdown
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -138,7 +141,7 @@ fun ShowDetailScreen(
     onBack: () -> Unit,
     onClickHome: () -> Unit,
     navigateToLogin: () -> Unit,
-    navigateToImages: (index: Int) -> Unit,
+    onDetailVisible: () -> Unit,
     onTicketSelected: (
         showId: String,
         ticketId: String,
@@ -159,27 +162,29 @@ fun ShowDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isLoggedIn by viewModel.loggedIn.collectAsStateWithLifecycle()
 
-    BackHandler {
-        viewModel.sendEvent(ShowDetailEvent.PopBackStack)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val images = remember(uiState.showDetail?.images) {
+        uiState.showDetail?.images.orEmpty().map { it.originImage }
+    }
+    var imagePage by rememberSaveable { mutableStateOf<Int?>(null) }
+    val closeImages = { imagePage = null }
+    FullScreenPagerDialog(
+        initialPage = imagePage,
+        pageCount = images.size,
+        isLoading = uiState.isLoading,
+        onClose = closeImages,
+        onDetailVisible = onDetailVisible,
+        onFullScreenVisible = { index -> logScreenView("Images", "index=$index") },
+    ) { imagePager ->
+        ShowImagesScreen(
+            images = images,
+            pageState = imagePager,
+            onBackPressed = closeImages,
+        )
     }
 
-    LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is ShowDetailEvent.NavigateToImages -> {
-                    navigateToImages(event.index)
-                }
-
-                ShowDetailEvent.PopBackStack -> {
-                    onBack()
-                    viewModel.preventEvents()
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(uiState.showDetail, uiState.castTeams) {
-        uiState.showDetail?.let { showDetail ->
+    LaunchedEffect(uiState.showDetail, uiState.castTeams, imagePage) {
+        uiState.showDetail?.takeIf { imagePage == null }?.let { showDetail ->
             val artistNames = uiState.castTeams
                 .flatMap { it.members }
                 .joinToString(", ") { it.nickname }
@@ -230,7 +235,12 @@ fun ShowDetailScreen(
                         castTeams = uiState.castTeams,
                         selectedTab = uiState.selectedTab,
                         navigateToLogin = navigateToLogin,
-                        navigateToImages = { viewModel.sendEvent(ShowDetailEvent.NavigateToImages(it)) },
+                        images = images,
+                        onImageClick = { index ->
+                            if (lifecycle.currentState == Lifecycle.State.RESUMED && imagePage == null) {
+                                imagePage = index
+                            }
+                        },
                         onTicketSelected = onTicketSelected,
                         onGiftTicketSelected = onGiftTicketSelected,
                         navigateToProfile = navigateToProfile,
@@ -247,13 +257,14 @@ fun ShowDetailScreen(
 }
 
 @Composable
-fun ShowDetailScreen(
+private fun ShowDetailScreen(
     showDetail: ShowDetail,
     showState: ShowState,
     castTeams: List<CastTeams>,
     selectedTab: Int,
     navigateToLogin: () -> Unit,
-    navigateToImages: (index: Int) -> Unit,
+    images: List<String>,
+    onImageClick: (index: Int) -> Unit,
     onTicketSelected: (
         showId: String,
         ticketId: String,
@@ -337,7 +348,8 @@ fun ShowDetailScreen(
                         )
                         .background(color = MaterialTheme.colorScheme.surface)
                         .padding(top = paddingTop),
-                    navigateToImages = navigateToImages,
+                    images = images,
+                    onImageClick = onImageClick,
                     navigateToPlace = navigateToPlace,
                     showDetail = showDetail,
                 )
@@ -914,12 +926,11 @@ fun LazyListScope.CastTab(
 @Composable
 private fun Poster(
     showDetail: ShowDetail,
-    navigateToImages: (index: Int) -> Unit,
+    images: List<String>,
+    onImageClick: (index: Int) -> Unit,
     navigateToPlace: (placeId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val images = remember(showDetail.images) { showDetail.images.map { it.originImage } }
-
     Column(
         modifier = modifier.padding(horizontal = 38.dp)
     ) {
@@ -929,7 +940,7 @@ private fun Poster(
                 .clip(shape = RoundedCornerShape(8.dp))
                 .border(width = 1.dp, color = Grey80, shape = RoundedCornerShape(8.dp)),
             models = images,
-            onImageClick = navigateToImages,
+            onImageClick = onImageClick,
         )
         Text(
             modifier = Modifier.padding(top = 24.dp),
@@ -1118,7 +1129,8 @@ private fun ShowDetailScreenPreview() {
             castTeams = emptyList(),
             selectedTab = 0,
             navigateToLogin = {},
-            navigateToImages = {},
+            images = emptyList(),
+            onImageClick = {},
             onTicketSelected = { _, _, _, _ -> },
             onGiftTicketSelected = { _, _, _ -> },
             navigateToProfile = {},

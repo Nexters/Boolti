@@ -17,7 +17,7 @@ fun NavGraphBuilder.performedShowsScreen(
         PerformedShowsScreen(
             modifier = modifier,
             onClickShow = { show ->
-                navController.navigate(ShowRoute.ShowRoot(showId = show.id, source = Screen.PerformedShows.value))
+                navController.navigate(ShowRoute.Detail(showId = show.id, source = Screen.PerformedShows.value))
             },
             onClickBack = navController::popBackStack,
         )

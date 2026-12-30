@@ -36,7 +36,7 @@ fun NavGraphBuilder.searchDetailNavigation(
                 navController.navigate(SearchRoute.RecentSearch(keyword))
             },
             navigateToShowDetail = { showId ->
-                navController.navigate(ShowRoute.ShowRoot(showId, source = Screen.SearchDetail.value))
+                navController.navigate(ShowRoute.Detail(showId, source = Screen.SearchDetail.value))
             },
             navigateToProfile = { userCode ->
                 navController.navigate(MainRoute.Profile(userCode = userCode, source = Screen.SearchDetail.value))

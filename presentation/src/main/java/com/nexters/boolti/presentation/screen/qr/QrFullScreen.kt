@@ -15,14 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -36,17 +35,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
+import com.nexters.boolti.domain.model.TicketGroup
 import com.nexters.boolti.domain.model.TicketState
 import com.nexters.boolti.presentation.R
 import com.nexters.boolti.presentation.component.InstagramIndicator
-import com.nexters.boolti.presentation.screen.LocalNavController
-import com.nexters.boolti.presentation.screen.navigation.TicketRoute
-import com.nexters.boolti.presentation.screen.ticket.detail.TicketDetailViewModel
 import com.nexters.boolti.presentation.theme.Grey10
 import com.nexters.boolti.presentation.theme.Grey20
 import com.nexters.boolti.presentation.theme.Grey60
@@ -55,29 +47,14 @@ import com.nexters.boolti.presentation.theme.Grey90
 import com.nexters.boolti.presentation.theme.point4
 import com.nexters.boolti.presentation.util.rememberQrBitmapPainter
 
-fun NavGraphBuilder.qrFullScreen(
-    getSharedViewModel: @Composable (NavBackStackEntry) -> TicketDetailViewModel,
-    modifier: Modifier = Modifier,
-) {
-    composable<TicketRoute.Qr> { entry ->
-        val navController = LocalNavController.current
-        QrFullScreen(
-            modifier = modifier,
-            viewModel = getSharedViewModel(entry),
-            onClose = navController::popBackStack,
-        )
-    }
-}
-
 @Composable
-fun QrFullScreen(
-    modifier: Modifier = Modifier,
-    viewModel: TicketDetailViewModel = hiltViewModel(),
+internal fun QrFullScreen(
+    ticketName: String,
+    tickets: List<TicketGroup.Ticket>,
+    pagerState: PagerState,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val pagerState = rememberPagerState(uiState.currentPage) { uiState.ticketGroup.tickets.size }
-
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -97,14 +74,15 @@ fun QrFullScreen(
                 state = pagerState,
                 modifier = Modifier.fillMaxHeight(),
             ) { page ->
+                val ticket = tickets[page]
                 QrContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 55.dp),
-                    ticketState = uiState.ticketGroup.tickets[page].ticketState,
-                    ticketName = uiState.ticketGroup.ticketName,
-                    entryCode = uiState.ticketGroup.tickets[page].entryCode,
-                    csTicketId = uiState.ticketGroup.tickets[page].csTicketId,
+                    ticketState = ticket.ticketState,
+                    ticketName = ticketName,
+                    entryCode = ticket.entryCode,
+                    csTicketId = ticket.csTicketId,
                 )
             }
             if (pagerState.pageCount > 1) {

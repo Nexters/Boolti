@@ -1,5 +1,6 @@
 package com.nexters.boolti.presentation.screen.giftcomplete
 
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.nexters.boolti.presentation.extension.navigateToHome
@@ -11,7 +12,7 @@ fun NavGraphBuilder.giftCompleteScreen() {
     composable<MainRoute.GiftComplete> {
         val navController = LocalNavController.current
         GiftCompleteScreen(
-            onClickClose = { navController.popBackStack<ShowRoute.Detail>(false) },
+            onClickClose = dropUnlessResumed { navController.popBackStack<ShowRoute.Detail>(inclusive = false) },
             onClickHome = navController::navigateToHome,
             navigateToReservation = { reservation ->
                 navController.navigate(

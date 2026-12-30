@@ -4,8 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
-import com.google.firebase.Firebase
-import com.google.firebase.crashlytics.crashlytics
 import com.nexters.boolti.domain.model.ShowDetail
 import com.nexters.boolti.domain.model.ShowState
 import com.nexters.boolti.domain.repository.AuthRepository
@@ -15,7 +13,6 @@ import com.nexters.boolti.presentation.extension.stateInUi
 import com.nexters.boolti.presentation.screen.navigation.ShowRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +23,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -43,7 +39,7 @@ class ShowDetailViewModel @Inject constructor(
     private val popupRepository: PopupRepository,
     authRepository: AuthRepository,
 ) : ViewModel() {
-    private val route = checkNotNull(savedStateHandle.toRoute<ShowRoute.ShowRoot>())
+    private val route = checkNotNull(savedStateHandle.toRoute<ShowRoute.Detail>())
     val showId: String = route.showId
     val source: String = route.source
 
@@ -56,9 +52,6 @@ class ShowDetailViewModel @Inject constructor(
                 ?: flowOf(state)
         }
         .stateInUi(viewModelScope, _uiState.value)
-
-    private val _events = Channel<ShowDetailEvent>()
-    val events: Flow<ShowDetailEvent> = _events.receiveAsFlow()
 
     val loggedIn = authRepository.loggedIn.stateInUi(viewModelScope, null)
 
@@ -77,8 +70,6 @@ class ShowDetailViewModel @Inject constructor(
             delay(Duration.between(now, next).toKotlinDuration() + 1.milliseconds)
         }
     }
-
-    fun sendEvent(event: ShowDetailEvent) = viewModelScope.launch { _events.send(event) }
 
     private fun fetchShowDetail() {
         viewModelScope.launch {
@@ -125,9 +116,5 @@ class ShowDetailViewModel @Inject constructor(
 
     fun selectTab(index: Int) {
         _uiState.update { it.copy(selectedTab = index.coerceIn(0..1)) }
-    }
-
-    fun preventEvents() {
-        _events.cancel()
     }
 }

@@ -1,29 +1,36 @@
 package com.nexters.boolti.presentation.screen.showdetail
 
-import androidx.compose.runtime.Composable
+import android.content.Intent
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.Lifecycle
-import androidx.navigation.NavBackStackEntry
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
+import androidx.navigation.toRoute
 import com.nexters.boolti.common.tracker.field.Screen
 import com.nexters.boolti.common.tracker.field.ShowDetail
 import com.nexters.boolti.presentation.extension.navigateToHome
 import com.nexters.boolti.presentation.screen.LocalNavController
 import com.nexters.boolti.presentation.screen.navigation.MainRoute
 import com.nexters.boolti.presentation.screen.navigation.ShowRoute
+import com.nexters.boolti.presentation.util.logScreenView
 
 fun NavGraphBuilder.showDetailScreen(
-    getSharedViewModel: @Composable (NavBackStackEntry) -> ShowDetailViewModel,
     modifier: Modifier = Modifier,
 ) {
-    composable<ShowRoute.Detail> { entry ->
-        val showViewModel: ShowDetailViewModel = getSharedViewModel(entry)
+    composable<ShowRoute.Detail>(
+        deepLinks = listOf(
+            navDeepLink {
+                uriPattern = "https://preview.boolti.in/show/{showId}"
+                action = Intent.ACTION_VIEW
+            },
+        ),
+    ) { entry ->
         val navController = LocalNavController.current
 
         ShowDetailScreen(
             modifier = modifier,
-            onBack = navController::popBackStack,
+            onBack = dropUnlessResumed { navController.popBackStack() },
             onClickHome = navController::navigateToHome,
             onTicketSelected = { showId, ticketId, ticketCount, isInviteTicket ->
                 navController.navigate(
@@ -44,16 +51,10 @@ fun NavGraphBuilder.showDetailScreen(
                     )
                 )
             },
-            viewModel = showViewModel,
             navigateToLogin = { navController.navigate(MainRoute.Login) },
-            navigateToImages = { index ->
-                // 뒤로 가는 중에 누르면 공연 그래프 밖에서 Images로 이동해 showId 없이 ViewModel이 생긴다
-                if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
-                    navController.navigate(ShowRoute.Images(index))
-                }
-            },
+            onDetailVisible = { entry.logScreenView() },
             navigateToReport = {
-                val showId = entry.arguments?.getString("showId")
+                val showId = entry.toRoute<ShowRoute.Detail>().showId
                 navController.navigate(ShowRoute.Report(showId))
             },
             navigateToProfile = { userCode ->

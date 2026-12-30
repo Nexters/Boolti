@@ -141,7 +141,7 @@ fun ShowDetailScreen(
     onBack: () -> Unit,
     onClickHome: () -> Unit,
     navigateToLogin: () -> Unit,
-    onImagesClosed: () -> Unit,
+    onDetailVisible: () -> Unit,
     onTicketSelected: (
         showId: String,
         ticketId: String,
@@ -167,25 +167,20 @@ fun ShowDetailScreen(
         uiState.showDetail?.images.orEmpty().map { it.originImage }
     }
     var imagePage by rememberSaveable { mutableStateOf<Int?>(null) }
-    imagePage?.let { initialPage ->
-        val closeImages = {
-            if (imagePage != null) {
-                imagePage = null
-                onImagesClosed()
-            }
-        }
-        FullScreenPagerDialog(
-            initialPage = initialPage,
-            pageCount = images.size,
-            onClose = closeImages,
-        ) { imagePager ->
-            LaunchedEffect(Unit) { logScreenView("Images", "index=$initialPage") }
-            ShowImagesScreen(
-                images = images,
-                pageState = imagePager,
-                onBackPressed = closeImages,
-            )
-        }
+    val closeImages = { imagePage = null }
+    FullScreenPagerDialog(
+        initialPage = imagePage,
+        pageCount = images.size,
+        isLoading = uiState.isLoading,
+        onClose = closeImages,
+        onDetailVisible = onDetailVisible,
+        onFullScreenVisible = { index -> logScreenView("Images", "index=$index") },
+    ) { imagePager ->
+        ShowImagesScreen(
+            images = images,
+            pageState = imagePager,
+            onBackPressed = closeImages,
+        )
     }
 
     LaunchedEffect(uiState.showDetail, uiState.castTeams, imagePage) {

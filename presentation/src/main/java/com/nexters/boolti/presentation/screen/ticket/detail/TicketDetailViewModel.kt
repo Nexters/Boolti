@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onEmpty
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.singleOrNull
 import kotlinx.coroutines.flow.update
@@ -62,10 +63,14 @@ class TicketDetailViewModel @Inject constructor(
                         TicketException.TicketNotFound -> event(TicketDetailEvent.NotFound)
                     }
                 }
+                .onEmpty {
+                    _uiState.update { it.copy(isTicketLoading = false) }
+                }
                 .onEach { ticketGroup ->
                     _uiState.update {
                         it.copy(
                             ticketGroup = ticketGroup,
+                            isTicketLoading = false,
                             canEditPreQuestion = ticketGroup.salesEndTime?.let { salesEnd ->
                                 salesEnd >= LocalDateTime.now()
                             } ?: false,

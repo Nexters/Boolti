@@ -136,7 +136,7 @@ fun NavGraphBuilder.ticketDetailScreen(
         TicketDetailScreen(
             modifier = modifier,
             onBackClicked = navController::popBackStack,
-            onQrClosed = { entry.logScreenView() },
+            onDetailVisible = { entry.logScreenView() },
             navigateToShowDetail = { navController.navigate(ShowRoute.Detail(showId = it, source = Screen.Ticket.value)) },
             navigateToPreQuestionEdit = { reservationId ->
                 navController.navigate(MainRoute.PreQuestionEdit(reservationId = reservationId))
@@ -151,7 +151,7 @@ private fun TicketDetailScreen(
     modifier: Modifier = Modifier,
     viewModel: TicketDetailViewModel = hiltViewModel(),
     onBackClicked: () -> Unit,
-    onQrClosed: () -> Unit,
+    onDetailVisible: () -> Unit,
     navigateToShowDetail: (showId: String) -> Unit,
     navigateToPreQuestionEdit: (reservationId: String) -> Unit = {},
 ) {
@@ -216,7 +216,7 @@ private fun TicketDetailScreen(
             TicketDetailContent(
                 uiState = uiState,
                 onQrOpened = { logScreenView("Qr") },
-                onQrClosed = onQrClosed,
+                onDetailVisible = onDetailVisible,
                 onEnterCode = { showEnterCodeDialog = true },
                 onRefundGift = { showRefundGiftTicket = true },
                 navigateToShowDetail = navigateToShowDetail,
@@ -278,7 +278,7 @@ private fun TicketDetailScreen(
 internal fun TicketDetailContent(
     uiState: TicketDetailUiState,
     onQrOpened: () -> Unit,
-    onQrClosed: () -> Unit,
+    onDetailVisible: () -> Unit,
     onEnterCode: () -> Unit,
     onRefundGift: () -> Unit,
     navigateToShowDetail: (String) -> Unit,
@@ -287,26 +287,21 @@ internal fun TicketDetailContent(
 ) {
     val ticketGroup = uiState.ticketGroup
     var qrPage by rememberSaveable { mutableStateOf<Int?>(null) }
-    qrPage?.let { initialPage ->
-        val closeQr = {
-            if (qrPage != null) {
-                qrPage = null
-                onQrClosed()
-            }
-        }
-        FullScreenPagerDialog(
-            initialPage = initialPage,
-            pageCount = ticketGroup.tickets.size,
+    val closeQr = { qrPage = null }
+    FullScreenPagerDialog(
+        initialPage = qrPage,
+        pageCount = ticketGroup.tickets.size,
+        isLoading = uiState.isTicketLoading,
+        onClose = closeQr,
+        onDetailVisible = onDetailVisible,
+        onFullScreenVisible = { onQrOpened() },
+    ) { qrPager ->
+        QrFullScreen(
+            ticketName = ticketGroup.ticketName,
+            tickets = ticketGroup.tickets,
+            pagerState = qrPager,
             onClose = closeQr,
-        ) { qrPager ->
-            LaunchedEffect(Unit) { onQrOpened() }
-            QrFullScreen(
-                ticketName = ticketGroup.ticketName,
-                tickets = ticketGroup.tickets,
-                pagerState = qrPager,
-                onClose = closeQr,
-            )
-        }
+        )
     }
 
     TicketDetailBody(
@@ -847,7 +842,7 @@ private fun TicketDetailPreview() {
             TicketDetailContent(
                 uiState = TicketDetailUiState(),
                 onQrOpened = {},
-                onQrClosed = {},
+                onDetailVisible = {},
                 onEnterCode = {},
                 onRefundGift = {},
                 navigateToShowDetail = {},

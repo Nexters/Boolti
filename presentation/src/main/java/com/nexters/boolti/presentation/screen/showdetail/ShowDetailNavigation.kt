@@ -52,7 +52,7 @@ fun NavGraphBuilder.showDetailScreen(
                 )
             },
             navigateToLogin = { navController.navigate(MainRoute.Login) },
-            onImagesClosed = { entry.logScreenView() },
+            onDetailVisible = { entry.logScreenView() },
             navigateToReport = {
                 val showId = entry.toRoute<ShowRoute.Detail>().showId
                 navController.navigate(ShowRoute.Report(showId))

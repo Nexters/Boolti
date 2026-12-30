@@ -1,10 +1,12 @@
 package com.nexters.boolti.presentation.screen
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
@@ -60,7 +62,7 @@ class DetailFullScreenTest {
         dialogTicket("second").assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.description_close_button)).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
-        assertEquals(listOf("open", "close", "open", "close"), events)
+        assertEquals(listOf("detail", "open", "detail", "open", "detail"), events)
     }
 
     @Test
@@ -69,14 +71,14 @@ class DetailFullScreenTest {
         var restoring = false
         var list by mutableStateOf(tickets)
         restoration.setContent {
-            TicketDetail(list.takeUnless { restoring }.orEmpty())
+            TicketDetail(list.takeUnless { restoring })
         }
         compose.onNodeWithText("first").performClick()
         compose.onNode(isDialog()).performTouchInput { swipeLeft() }
         dialogTicket("second").assertIsDisplayed()
         restoring = true
         restoration.emulateSavedInstanceStateRestore()
-        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNode(isDialog()).assertIsDisplayed()
         restoring = false
         list = tickets.take(2)
         dialogTicket("second").assertIsDisplayed()
@@ -84,6 +86,86 @@ class DetailFullScreenTest {
         list = tickets.take(1)
 
         dialogTicket("first").assertIsDisplayed()
+    }
+
+    @Test
+    fun backDuringQrRestoreCancelsOnlyTheQrAndKeepsTheSelectedTicket() {
+        val restoration = StateRestorationTester(compose)
+        val events = mutableListOf<String>()
+        var loading = false
+        var list by mutableStateOf(tickets)
+        restoration.setContent {
+            BackHandler { events.add("exit") }
+            TicketDetail(list.takeUnless { loading }, events::add)
+        }
+        compose.onNodeWithText("first").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("second").performClick()
+        dialogTicket("second").assertIsDisplayed()
+        loading = true
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNode(isDialog()).assertIsDisplayed()
+
+        pressBack()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        loading = false
+        list = tickets.take(2)
+        compose.onNodeWithText("second").assertIsDisplayed()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf("detail", "open", "detail"), events)
+
+        pressBack()
+        compose.runOnIdle { assertEquals(listOf("detail", "open", "detail", "exit"), events) }
+    }
+
+    @Test
+    fun restoredQrRecordsOnlyTheVisibleScreenUntilDismissed() {
+        val restoration = StateRestorationTester(compose)
+        val events = mutableListOf<String>()
+        restoration.setContent { TicketDetail(tickets, events::add) }
+        compose.onNodeWithText("first").performClick()
+        dialogTicket("first").assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+        dialogTicket("first").assertIsDisplayed()
+        assertEquals(listOf("detail", "open", "open"), events)
+        pressBack()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf("detail", "open", "open", "detail"), events)
+    }
+
+    @Test
+    fun emptyResultEndsQrRestoreEvenIfTicketsArriveOnRetry() {
+        val restoration = StateRestorationTester(compose)
+        val events = mutableListOf<String>()
+        var restoring = false
+        var response by mutableStateOf<List<TicketGroup.Ticket>?>(null)
+        restoration.setContent { TicketDetail(if (restoring) response else tickets, events::add) }
+        compose.onNodeWithText("first").performClick()
+        dialogTicket("first").assertIsDisplayed()
+        restoring = true
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNode(isDialog()).assertIsDisplayed()
+
+        response = emptyList()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        response = tickets
+        compose.onNodeWithText("first").assertIsDisplayed()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf("detail", "open", "detail"), events)
+    }
+
+    @Test
+    fun failedImageLoadReturnsToDetailOnlyOnceAndDoesNotReopenOnRetry() {
+        val events = mutableListOf<String>()
+        var images by mutableStateOf<List<String>?>(null)
+        compose.setContent { Images(images, events::add) }
+        compose.onNode(isDialog()).assertIsDisplayed()
+
+        images = emptyList()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        images = listOf("file:///first")
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf("detail"), events)
     }
 
     @Test
@@ -117,41 +199,91 @@ class DetailFullScreenTest {
 
         pressBack()
         compose.onNode(isDialog()).assertDoesNotExist()
-        assertEquals(listOf("open", "close"), events)
+        assertEquals(listOf("detail", "open", "detail"), events)
     }
 
     @Test
     fun imagesWaitForDataAndClampTheStartingPage() {
-        var images by mutableStateOf(emptyList<String>())
+        val restoration = StateRestorationTester(compose)
+        var images by mutableStateOf<List<String>?>(null)
+        val events = mutableListOf<String>()
         lateinit var pager: PagerState
-        compose.setContent {
-            BooltiTheme {
-                val close = { images = emptyList() }
-                FullScreenPagerDialog(initialPage = 4, pageCount = images.size, onClose = close) {
-                    pager = it
-                    ShowImagesScreen(images, it, close)
-                }
-            }
+        restoration.setContent {
+            Images(images, events::add) { pager = it }
         }
-        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNode(isDialog()).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(emptyList<String>(), events) }
         images = listOf("file:///first", "file:///second")
         compose.onNode(isDialog()).assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, pager.currentPage) }
         compose.onNode(isDialog()).performTouchInput { swipeRight() }
         compose.runOnIdle { assertEquals(0, pager.currentPage) }
+        restoration.emulateSavedInstanceStateRestore()
+        compose.runOnIdle {
+            assertEquals(0, pager.currentPage)
+            assertEquals(listOf("images", "images"), events)
+        }
+        pressBack()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf("images", "images", "detail"), events)
+    }
+
+    @Test
+    fun backWhileRestoringImagesPreventsReopeningAfterResponse() {
+        val restoration = StateRestorationTester(compose)
+        val events = mutableListOf<String>()
+        var loading = false
+        var images by mutableStateOf(listOf("file:///first"))
+        restoration.setContent {
+            BackHandler { events.add("exit") }
+            Images(images.takeUnless { loading }, events::add)
+        }
+        compose.onNode(isDialog()).assertIsDisplayed()
+        loading = true
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNode(isDialog()).assertIsDisplayed()
 
         pressBack()
-
         compose.onNode(isDialog()).assertDoesNotExist()
+        loading = false
+        images = images + "file:///second"
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf("images", "detail"), events)
     }
 
     @Composable
-    private fun TicketDetail(list: List<TicketGroup.Ticket>, record: (String) -> Unit = {}) {
+    private fun Images(
+        images: List<String>?,
+        record: (String) -> Unit,
+        onPager: (PagerState) -> Unit = {},
+    ) {
+        BooltiTheme {
+            var page by rememberSaveable { mutableStateOf<Int?>(4) }
+            val close = { page = null }
+            FullScreenPagerDialog(
+                initialPage = page,
+                pageCount = images.orEmpty().size,
+                isLoading = images == null,
+                onClose = close,
+                onDetailVisible = { record("detail") },
+                onFullScreenVisible = { record("images") },
+            ) {
+                onPager(it)
+                ShowImagesScreen(images.orEmpty(), it, close)
+            }
+        }
+    }
+
+    @Composable
+    private fun TicketDetail(list: List<TicketGroup.Ticket>?, record: (String) -> Unit = {}) {
         BooltiTheme {
             TicketDetailContent(
-                uiState = TicketDetailUiState(ticketGroup = TicketGroup(tickets = list)),
+                uiState = TicketDetailUiState(
+                    ticketGroup = TicketGroup(tickets = list.orEmpty()),
+                    isTicketLoading = list == null,
+                ),
                 onQrOpened = { record("open") },
-                onQrClosed = { record("close") },
+                onDetailVisible = { record("detail") },
                 onEnterCode = {},
                 onRefundGift = {},
                 navigateToShowDetail = {},

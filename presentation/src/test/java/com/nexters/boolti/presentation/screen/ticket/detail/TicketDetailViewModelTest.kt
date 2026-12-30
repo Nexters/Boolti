@@ -9,6 +9,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
@@ -34,6 +35,35 @@ class TicketDetailViewModelTest : DescribeSpec({
         }
 
         createViewModel(repository).uiState.value.ticketGroup shouldBe group
+    }
+
+    it("티켓 응답이 오기 전까지만 복원을 기다린다") {
+        val response = CompletableDeferred<TicketGroup>()
+        val repository = mockk<TicketRepository> {
+            every { getTicket("reservation") } returns flow { emit(response.await()) }
+        }
+        val viewModel = createViewModel(repository)
+        viewModel.uiState.value.isTicketLoading shouldBe true
+
+        response.complete(group.copy(tickets = emptyList()))
+
+        viewModel.uiState.value.isTicketLoading shouldBe false
+    }
+
+    it("응답 본문이 없으면 복원 대기를 끝낸다") {
+        val repository = mockk<TicketRepository> {
+            every { getTicket("reservation") } returns emptyFlow()
+        }
+
+        createViewModel(repository).uiState.value.isTicketLoading shouldBe false
+    }
+
+    it("첫 조회가 실패하면 복원 대기를 끝낸다") {
+        val repository = mockk<TicketRepository> {
+            every { getTicket("reservation") } returns flow { throw IOException() }
+        }
+
+        createViewModel(repository).uiState.value.isTicketLoading shouldBe false
     }
 
     it("입장 성공 후 다시 조회한 사용 상태를 표시한다") {

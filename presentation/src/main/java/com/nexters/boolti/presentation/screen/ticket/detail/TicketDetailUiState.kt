@@ -10,6 +10,7 @@ import java.time.LocalDate
 data class TicketDetailUiState(
     val legacyTicket: LegacyTicket = LegacyTicket(),
     val refundPolicy: List<String> = emptyList(),
+    val isTicketLoading: Boolean = true,
     val ticketGroup: TicketGroup = TicketGroup(),
     val preQuestionAnswers: ImmutableList<PreQuestionAnswer> = persistentListOf(),
     val canEditPreQuestion: Boolean = false,
